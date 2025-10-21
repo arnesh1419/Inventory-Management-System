@@ -1,0 +1,286 @@
+{% extends 'layout.html' %}
+{% block title %}Home{% endblock %}
+{% block content %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Products in {{ location.location_name }}</title>
+    
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        /* center modal content */
+        #moveModal .modal-dialog {
+            max-width: 400px;
+        }
+    </style>
+</head>
+<body class="p-4">
+
+<div class="container">
+    <h2 class="mb-4">Products in {{ location.location_name }}</h2>
+
+    <table class="table table-bordered table-striped">
+        <thead class="table-dark">
+            <tr>
+                <th>Product Name</th>
+                <th>Quantity</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody id="productTable">
+            {% for inv in inventories %}
+            <tr data-id="{{ inv.id }}" data-location-id="{{ inv.location_id }}">
+                <td class="editProductName">{{ inv.product.product_name }}</td>
+                <td class="editProductQty">{{ inv.quantity }}</td>
+                <td>
+                    <button class="btn btn-sm btn-primary editProductBtn">Edit</button>
+                    <button class="btn btn-sm btn-success saveProductBtn" style="display:none;">Save</button>
+                    <button class="btn btn-sm btn-warning moveProductBtn">Move</button>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <button id="showAddFormBtn" class="btn btn-success mb-3">Add New Product</button>
+
+    <!--add product-->
+    <div id="addProductForm" class="mb-3" style="display:none;">
+        <div class="row g-2 align-items-center">
+            <div class="col-auto">
+                <input type="text" id="newProductName" class="form-control" placeholder="Product Name">
+            </div>
+            <div class="col-auto">
+                <input type="number" id="newProductQty" class="form-control" placeholder="Quantity">
+            </div>
+            <div class="col-auto">
+                <button id="addProductBtn" class="btn btn-primary">Save</button>
+                <button id="cancelAddBtn" class="btn btn-secondary">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <p id="msg" class="text-success"></p>
+</div>
+
+<!--move product-->
+<div class="modal fade" id="moveModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content p-3">
+      <div class="modal-header">
+        <h5 class="modal-title">Move Product</h5>
+        <button type="button" class="btn-close" id="cancelMoveBtn"></button>
+      </div>
+      <div class="modal-body">
+        <p>Move <strong id="moveProductName"></strong></p>
+        <label class="form-label">Target Location:</label>
+        <select id="targetLocationSelect" class="form-select mb-3"></select>
+        <label class="form-label">Quantity to Move:</label>
+        <input type="number" id="moveQty" class="form-control" min="1">
+      </div>
+      <div class="modal-footer">
+        <button id="confirmMoveBtn" class="btn btn-primary">Move</button>
+        <button id="cancelMoveBtnFooter" class="btn btn-secondary">Cancel</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Bootstrap JS + Popper -->
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+
+
+
+<script>
+const locationId = "{{ location.id }}";
+const table = document.getElementById("productTable");
+const msg = document.getElementById("msg");
+
+// add product
+const showAddFormBtn = document.getElementById("showAddFormBtn");
+const addProductForm = document.getElementById("addProductForm");
+const cancelAddBtn = document.getElementById("cancelAddBtn");
+
+showAddFormBtn.onclick = () => {
+    addProductForm.style.display = "block";
+    showAddFormBtn.style.display = "none";
+};
+
+cancelAddBtn.onclick = () => {
+    addProductForm.style.display = "none";
+    showAddFormBtn.style.display = "inline-block";
+};
+
+document.getElementById("addProductBtn").onclick = () => {
+    const name = document.getElementById("newProductName").value.trim();
+    const qty = parseInt(document.getElementById("newProductQty").value);
+
+    if (!name || qty <= 0) return alert("Enter valid product name and quantity.");
+
+    fetch(`/api/add_product/${locationId}`, {
+        method: "POST",
+        headers: {"Content-Type":"application/json"},
+        body: JSON.stringify({product_name:name, quantity:qty})
+    })
+    .then(res => res.json())
+    .then(data => {
+        if(data.success){
+            const row = document.createElement("tr");
+            row.setAttribute("data-id", data.inventory_id);
+            row.setAttribute("data-location-id", locationId);
+            row.innerHTML = `
+                <td class="editProductName">${data.product_name}</td>
+                <td class="editProductQty">${data.quantity}</td>
+                <td>
+                    <button class="btn btn-sm btn-primary editProductBtn">Edit</button>
+                    <button class="btn btn-sm btn-success saveProductBtn" style="display:none;">Save</button>
+                    <button class="btn btn-sm btn-warning moveProductBtn">Move</button>
+                </td>
+            `;
+            table.appendChild(row);
+            msg.innerText = "✅ Product added successfully!";
+            document.getElementById("newProductName").value = "";
+            document.getElementById("newProductQty").value = "";
+            addProductForm.style.display = "none";
+            showAddFormBtn.style.display = "inline-block";
+        }
+    })
+    .catch(err => msg.innerText = " Error adding product.");
+};
+
+// edit and save
+table.addEventListener("click", e => {
+    const row = e.target.closest("tr");
+    if(!row) return;
+
+    // edit
+    if(e.target.classList.contains("editProductBtn")){
+        row.querySelector(".editProductName").contentEditable = true;
+        row.querySelector(".editProductQty").contentEditable = true;
+        row.querySelector(".editProductBtn").style.display = "none";
+        row.querySelector(".saveProductBtn").style.display = "inline";
+    }
+
+    // save
+    if(e.target.classList.contains("saveProductBtn")){
+        const invId = row.dataset.id;
+        const updatedName = row.querySelector(".editProductName").innerText.trim();
+        const updatedQty = parseInt(row.querySelector(".editProductQty").innerText);
+
+        const nameRegex = /^[A-Za-z ]+$/;
+        if(!nameRegex.test(updatedName)) return alert(" Product name can only contain letters & spaces.");
+        if(isNaN(updatedQty) || updatedQty <= 0) return alert(" Quantity must be > 0.");
+
+        fetch(`/api/update_product/${invId}`, {
+            method: "PUT",
+            headers: {"Content-Type":"application/json"},
+            body: JSON.stringify({product_name: updatedName, quantity: updatedQty})
+        })
+        .then(res => res.json())
+        .then(data => {
+            if(data.success){
+                row.querySelector(".editProductName").contentEditable = false;
+                row.querySelector(".editProductQty").contentEditable = false;
+                row.querySelector(".editProductBtn").style.display = "inline";
+                row.querySelector(".saveProductBtn").style.display = "none";
+                msg.innerText = " Product updated successfully!";
+            } else msg.innerText = " Failed to update product.";
+        })
+        .catch(err => msg.innerText = " Error: " + err);
+    }
+});
+
+// move product
+const moveModalEl = document.getElementById("moveModal");
+const moveProductName = document.getElementById("moveProductName");
+const moveQtyInput = document.getElementById("moveQty");
+const targetSelect = document.getElementById("targetLocationSelect");
+const confirmMoveBtn = document.getElementById("confirmMoveBtn");
+const cancelMoveBtn = document.getElementById("cancelMoveBtn");
+const cancelMoveBtnFooter = document.getElementById("cancelMoveBtnFooter");
+
+let selectedInv = null;
+let currentQty = 0;
+let currentLoc = null;
+
+table.addEventListener("click", e => {
+    if(!e.target.classList.contains("moveProductBtn")) return;
+    const row = e.target.closest("tr");
+    selectedInv = row.dataset.id;
+    currentQty = parseInt(row.querySelector(".editProductQty").innerText);
+    currentLoc = parseInt(row.dataset.locationId);
+    moveProductName.innerText = row.querySelector(".editProductName").innerText;
+
+    
+    fetch("/api/locations")
+        .then(res => res.json())
+        .then(locs => {
+            targetSelect.innerHTML = "";
+            locs.forEach(loc => {
+                const opt = document.createElement("option");
+                opt.value = loc.id;
+                opt.textContent = loc.location_name;
+                if(parseInt(loc.id) === currentLoc){
+                    opt.disabled = true;
+                    opt.textContent += " (Current)";
+                }
+                targetSelect.appendChild(opt);
+            });
+            moveQtyInput.value = "";
+            const bsModal = new bootstrap.Modal(moveModalEl);
+            bsModal.show();
+        })
+        .catch(err => msg.innerText = " Error loading locations.");
+});
+
+// move(confirm)
+confirmMoveBtn.onclick = () => {
+    const qty = parseInt(moveQtyInput.value);
+    const targetId = parseInt(targetSelect.value);
+    if(isNaN(qty) || qty <= 0 || qty > currentQty) return alert("Enter valid quantity.");
+    if(targetId === currentLoc) return alert("Cannot move to same location.");
+
+    fetch(`/api/move_product/${selectedInv}`, {
+        method: "POST",
+        headers: {"Content-Type":"application/json"},
+        body: JSON.stringify({to_location_id: targetId, quantity: qty})
+    })
+    .then(res => res.json())
+    .then(data => {
+        const bsModal = bootstrap.Modal.getInstance(moveModalEl);
+        bsModal.hide();
+        if(data.success){
+            const row = document.querySelector(`tr[data-id="${selectedInv}"]`);
+                        if(data.remaining_qty === 0){
+                // if qty = 0
+                row.remove();
+            } else {
+                
+                row.querySelector(".editProductQty").innerText = data.remaining_qty;
+            }
+            msg.innerText = ` ${data.message}`;
+            // row.querySelector(".editProductQty").innerText = data.remaining_qty;
+            // msg.innerText = ` ${data.message}`;
+        } else msg.innerText = ` ${data.message || "Failed to move product."}`;
+    })
+    .catch(err => {
+        const bsModal = bootstrap.Modal.getInstance(moveModalEl);
+        bsModal.hide();
+        msg.innerText = " Error moving product.";
+    });
+};
+
+// cancel move
+cancelMoveBtn.onclick = cancelMoveBtnFooter.onclick = () => {
+    const bsModal = bootstrap.Modal.getInstance(moveModalEl);
+    bsModal.hide();
+};
+</script>
+
+
+
+
+</body>
+</html>
+{% endblock %}
