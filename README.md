@@ -22,5 +22,7 @@ Below are screenshots of the application interface for reference.
 
 # Product Balance Report Page
 ![Product Balance Report](screenshots/balance_report.png)
-# Inventory-Management-System
-# Inventory-Management-System
+
+
+# Demo Video
+[Watch the demo screen recording](https://drive.google.com/file/d/1ERFDNBulH6EIX7pKURc89fM06nVYOTk3/view?usp=sharing)
